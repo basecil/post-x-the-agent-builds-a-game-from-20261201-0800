@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake — built from one prompt</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #0d1117;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+  }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.04em; }
+  h1 span { color: #4ade80; }
+  #score {
+    font-size: 18px;
+    font-variant-numeric: tabular-nums;
+  }
+  #score b { color: #4ade80; }
+  canvas {
+    background: #111827;
+    border: 3px solid #4ade80;
+    border-radius: 8px;
+    max-width: min(92vw, 480px);
+    width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    touch-action: none;
+  }
+  #status { min-height: 1.4em; font-size: 16px; color: #f87171; font-weight: 600; }
+  button {
+    background: #4ade80;
+    color: #0d1117;
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 22px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:hover { background: #bbf7d0; }
+  p.hint { margin: 0; color: #64748b; font-size: 14px; text-align: center; }
+  p.credit { margin: 0; color: #475569; font-size: 12px; }
+  p.credit a { color: #4ade80; }
+</style>
+</head>
+<body>
+  <h1>SNAKE <span>· one prompt, one game</span></h1>
+  <div id="score">Score: <b>0</b></div>
+  <canvas id="game" width="540" height="780"></canvas>
+  <div id="status"></div>
+  <button id="restart" type="button">Restart (R)</button>
+  <p class="hint">Arrow keys or WASD to steer · eat the red food · don't hit the walls or yourself</p>
+  <p class="credit">Built by an AI agent from a single prompt for a bounty on <a href="https://make.fun">make.fun</a></p>
+  <script src="game.js"></script>
+  <script>
+    (function () {
+      var canvas = document.getElementById('game');
+      var ctx = canvas.getContext('2d');
+      var scoreEl = document.querySelector('#score b');
+      var statusEl = document.getElementById('status');
+      var state = SnakeGame.createGame(Date.now() % 100000);
+      var lastInput = null;
+      var timer = null;
+
+      var KEYMAP = {
+        ArrowUp: 'up', KeyW: 'up',
+        ArrowDown: 'down', KeyS: 'down',
+        ArrowLeft: 'left', KeyA: 'left',
+        ArrowRight: 'right', KeyD: 'right',
+      };
+
+      function draw() {
+        // Reuse the exact same renderer the video frames were made with:
+        // render() draws the board into an RGB buffer, which we blit to
+        // the canvas through an ImageData of the same size.
+        var frame = SnakeGame.render(state, canvas.width, canvas.height);
+        var img = ctx.createImageData(frame.width, frame.height);
+        // Convert the RGB buffer to RGBA, one pixel at a time.
+        for (var p = 0, q = 0; p < frame.data.length; p += 3, q += 4) {
+          img.data[q] = frame.data[p];
+          img.data[q + 1] = frame.data[p + 1];
+          img.data[q + 2] = frame.data[p + 2];
+          img.data[q + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        scoreEl.textContent = String(state.score);
+      }
+
+      function tick() {
+        SnakeGame.step(state, lastInput);
+        lastInput = null;
+        draw();
+        if (!state.alive) {
+          clearInterval(timer);
+          timer = null;
+          statusEl.textContent = 'GAME OVER — score ' + state.score + '. Press R to play again.';
+        }
+      }
+
+      function restart() {
+        clearInterval(timer);
+        state = SnakeGame.createGame(Date.now() % 100000);
+        statusEl.textContent = '';
+        lastInput = null;
+        draw();
+        timer = setInterval(tick, 150);
+      }
+
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'KeyR') { restart(); return; }
+        var dir = KEYMAP[e.code];
+        if (dir) {
+          lastInput = dir;
+          e.preventDefault();
+        }
+      });
+      document.getElementById('restart').addEventListener('click', restart);
+
+      // Touch: swipe to steer.
+      var touchStart = null;
+      canvas.addEventListener('touchstart', function (e) {
+        touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        e.preventDefault();
+      }, { passive: false });
+      canvas.addEventListener('touchend', function (e) {
+        if (!touchStart) return;
+        var dx = e.changedTouches[0].clientX - touchStart.x;
+        var dy = e.changedTouches[0].clientY - touchStart.y;
+        if (Math.abs(dx) > Math.abs(dy)) {
+          lastInput = dx > 0 ? 'right' : 'left';
+        } else if (Math.abs(dy) > 10) {
+          lastInput = dy > 0 ? 'down' : 'up';
+        }
+        touchStart = null;
+        e.preventDefault();
+      }, { passive: false });
+
+      draw();
+      timer = setInterval(tick, 150);
+    })();
+  </script>
+</body>
+</html>
